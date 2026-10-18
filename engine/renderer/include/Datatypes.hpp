@@ -28,6 +28,7 @@ namespace yarep::renderer {
         float constant_attenuation;
         float linear_attenuation;
         float quadratic_attenuation;
+        geometry::Sphere sphere;
     };
 
     struct FrameData {
@@ -45,5 +46,6 @@ namespace yarep::renderer {
         math::Mat4 model;
         math::Vec4 color;
         geometry::AABB world_aabb;
+        std::vector<uint32_t> light_indices;
     };
 }

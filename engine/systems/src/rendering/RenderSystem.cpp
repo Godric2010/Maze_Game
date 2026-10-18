@@ -9,6 +9,8 @@
 #include <ui/RectTransform.hpp>
 #include <ui/Text.hpp>
 
+#include "Intersects.hpp"
+
 
 namespace yarep::systems {
     RenderSystem::RenderSystem() {
@@ -80,11 +82,16 @@ namespace yarep::systems {
     }
 
     void RenderSystem::Run(float delta_time) {
-        const auto frame_data = FillFrameData();
         ClearDrawAssets();
         ClearLightAssets();
+
+        const auto frame_data = FillFrameData();
+
         FillMeshDrawAssets();
         FillUiDrawAssets();
+
+        CullLights(frame_data.lights, m_draw_assets);
+
         m_render_controller->RenderFrame(frame_data, m_draw_assets);
     }
 
@@ -126,7 +133,7 @@ namespace yarep::systems {
     }
 
     void RenderSystem::FillMeshDrawAssets() {
-        for (auto [entity, mesh_draw_asset]: m_draw_asset_map) {
+        for (auto &[entity, mesh_draw_asset]: m_draw_asset_map) {
             const auto mesh_asset = m_asset_handler->GetAsset<asset_handling::MeshAsset>(mesh_draw_asset.mesh);
             if (!mesh_asset->IsValid()) {
                 continue;
@@ -177,6 +184,24 @@ namespace yarep::systems {
         }
     }
 
+    void RenderSystem::CullLights(const std::vector<renderer::LightAsset> &lights,
+                                  std::vector<renderer::DrawAsset> &draw_assets) {
+        for (auto &draw_asset: draw_assets) {
+            if (draw_asset.render_state == asset_handling::RenderState::UI) {
+                continue;
+            }
+
+            draw_asset.light_indices.clear();
+
+            for (uint32_t i = 0; i < lights.size(); ++i) {
+                const auto& light = lights[i];
+                if (geometry::intersects(light.sphere, draw_asset.world_aabb)) {
+                    draw_asset.light_indices.push_back(i);
+                }
+            }
+        }
+    }
+
     void RenderSystem::RegisterDrawAssets(const ecs::EntityId &entity, const components::MeshRenderer &mesh_renderer) {
         const auto material = m_asset_handler->GetAsset<asset_handling::MaterialAsset>(mesh_renderer.material);
         if (material == nullptr) {
@@ -216,14 +241,43 @@ namespace yarep::systems {
     }
 
     void RenderSystem::RegisterLightAssets(const ecs::EntityId &entity, const components::PointLight &light) {
-        const auto light_asset = renderer::LightAsset{
+        auto light_asset = renderer::LightAsset{
             .color = light.GetColor(),
             .intensity = light.GetIntensity(),
             .constant_attenuation = light.GetConstant(),
             .linear_attenuation = light.GetLinear(),
             .quadratic_attenuation = light.GetQuadratic()
         };
+
+        float radius = calculate_light_radius(light_asset);
+        light_asset.sphere = geometry::Sphere(light_asset.position, radius);
+
+
         m_light_asset_map[entity] = light_asset;
+    }
+
+    float RenderSystem::calculate_light_radius(const renderer::LightAsset &light, float cutoff) {
+        const float intensity = light.intensity;
+        const float constant = light.constant_attenuation;
+        const float linear = light.linear_attenuation;
+        const float quadratic = light.quadratic_attenuation;
+
+        const float target = intensity / cutoff - constant;
+        if (target <= 0.0f) {
+            return 0.0f;
+        }
+
+        if (quadratic > 0.0f) {
+            const float discriminant = linear * linear + 4.0f * quadratic * target;
+
+            return (-linear + std::sqrt(discriminant)) / (2.0f * quadratic);
+        }
+
+        if (linear > 0.0f) {
+            return target / linear;
+        }
+
+        return std::numeric_limits<float>::infinity();
     }
 
 

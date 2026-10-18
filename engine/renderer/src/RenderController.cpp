@@ -71,7 +71,7 @@ namespace yarep::renderer
 
         PrepareGpuResources(draw_assets);
         m_renderer->PrepareFrame(frame_data);
-        m_renderer->DrawFrame(draw_assets);
+        m_renderer->DrawFrame(draw_assets, frame_data);
     }
 
     assets::MeshHandle RenderController::GetUiMeshHandle() const

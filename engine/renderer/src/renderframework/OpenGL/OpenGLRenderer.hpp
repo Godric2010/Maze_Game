@@ -28,7 +28,7 @@ namespace yarep::renderer::render_framework::open_gl {
 
         void PrepareFrame(const FrameData& frame_data) override;
 
-        void DrawFrame(std::vector<DrawAsset>& draw_assets) override;
+        void DrawFrame(std::vector<DrawAsset>& draw_assets, const FrameData &frame_data) override;
 
         uint32_t GetDrawCalls() override {
             return m_draw_calls;
@@ -66,7 +66,7 @@ namespace yarep::renderer::render_framework::open_gl {
 
         void BindCamera(const CameraAsset& camera) const;
 
-        void BindLights(const std::vector<LightAsset>& lights, const AmbientLightAsset& ambient) const;
+        void BindLights(const std::vector<LightAsset>& lights, const std::vector<uint32_t> &light_indices, const AmbientLightAsset& ambient) const;
 
         static void SortDrawAssets(std::vector<DrawAsset>& mesh_draw_assets);
 
