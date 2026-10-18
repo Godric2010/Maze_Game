@@ -11,7 +11,7 @@ ECS_SYSTEM(RenderSystem,
            TAGS(ENGINE),
            DEPENDENCIES(UiImageSystem, UiButtonSystem, UiTextSystem, RectTransformSystem, TransformSystem, CameraSystem
            )
-        )
+)
 
 namespace yarep::systems {
     class RenderSystem : public ecs::IEngineSystem {
@@ -25,8 +25,8 @@ namespace yarep::systems {
         void Run(float delta_time) override;
 
     private:
-        const renderer::IRenderController* m_render_controller{};
-        const asset_handling::AssetHandler* m_asset_handler{};
+        const renderer::IRenderController *m_render_controller{};
+        const asset_handling::AssetHandler *m_asset_handler{};
         std::vector<renderer::DrawAsset> m_draw_assets;
         std::vector<renderer::LightAsset> m_light_assets;
         std::unordered_map<ecs::EntityId, renderer::DrawAsset> m_draw_asset_map;
@@ -35,8 +35,8 @@ namespace yarep::systems {
         std::unordered_map<ecs::EntityId, renderer::LightAsset> m_light_asset_map;
         renderer::AmbientLightAsset m_ambient_light{};
 
-        renderer::CameraAsset CreateCameraAsset(const ecs::EntityId& camera_entity,
-                                                const components::TransformComponent* camera_transform) const;
+        renderer::CameraAsset CreateCameraAsset(const ecs::EntityId &camera_entity,
+                                                const components::TransformComponent *camera_transform) const;
 
         void ClearDrawAssets();
 
@@ -46,19 +46,22 @@ namespace yarep::systems {
 
         void FillMeshDrawAssets();
 
-        bool IsDrawAssetValid(const renderer::DrawAsset& ui_draw_asset) const;
+        bool IsDrawAssetValid(const renderer::DrawAsset &ui_draw_asset) const;
 
         void FillUiDrawAssets();
 
         void FillLightDrawAssets();
 
-        void RegisterDrawAssets(const ecs::EntityId& entity, const components::MeshRenderer& mesh_renderer);
+        void CullLights(const std::vector<renderer::LightAsset> &lights, std::vector<renderer::DrawAsset> &draw_assets);
 
-        void RegisterColorUiAssets(const ecs::EntityId& entity);
+        void RegisterDrawAssets(const ecs::EntityId &entity, const components::MeshRenderer &mesh_renderer);
 
-        void RegisterTextUiAssets(const ecs::EntityId& entity);
+        void RegisterColorUiAssets(const ecs::EntityId &entity);
 
-        void RegisterLightAssets(const ecs::EntityId& entity, const components::PointLight &light);
+        void RegisterTextUiAssets(const ecs::EntityId &entity);
 
+        void RegisterLightAssets(const ecs::EntityId &entity, const components::PointLight &light);
+
+        float calculate_light_radius(const renderer::LightAsset &light, float cutoff = 0.01f);
     };
 } // namespace

@@ -26,7 +26,7 @@ namespace yarep::renderer::render_framework
             /**
              * Call to render to the screen
              */
-            virtual void DrawFrame(std::vector<DrawAsset>& draw_assets) = 0;
+            virtual void DrawFrame(std::vector<DrawAsset>& draw_assets, const FrameData &frame_data) = 0;
 
             virtual uint32_t GetDrawCalls() = 0;
 

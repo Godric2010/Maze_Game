@@ -7,7 +7,7 @@
 #include "Lights/GPULightAssets.hpp"
 
 namespace yarep::renderer::render_framework::open_gl {
-    static auto MakeDrawAssetSortKey(const DrawAsset& mda) {
+    static auto MakeDrawAssetSortKey(const DrawAsset &mda) {
         return std::tuple{
             static_cast<uint8_t>(mda.render_state),
             mda.render_queue_index,
@@ -17,12 +17,12 @@ namespace yarep::renderer::render_framework::open_gl {
         };
     }
 
-    OpenGlRenderer::OpenGlRenderer(const environment::WindowContext& window_context,
-                                   asset_handling::AssetHandler* asset_handler,
-                                   const std::shared_ptr<OpenGlMaterialLibrary>& material_library,
-                                   const std::shared_ptr<OpenGlShaderLibrary>& shader_library,
-                                   const std::shared_ptr<OpenGlMeshLibrary>& mesh_library,
-                                   const std::shared_ptr<OpenGlTextureLibrary>& texture_library) {
+    OpenGlRenderer::OpenGlRenderer(const environment::WindowContext &window_context,
+                                   asset_handling::AssetHandler *asset_handler,
+                                   const std::shared_ptr<OpenGlMaterialLibrary> &material_library,
+                                   const std::shared_ptr<OpenGlShaderLibrary> &shader_library,
+                                   const std::shared_ptr<OpenGlMeshLibrary> &mesh_library,
+                                   const std::shared_ptr<OpenGlTextureLibrary> &texture_library) {
         glewExperimental = GL_TRUE;
         const GLenum rc = glewInit();
         if (rc != GLEW_OK) {
@@ -86,17 +86,20 @@ namespace yarep::renderer::render_framework::open_gl {
         spdlog::info("MSAA samples: {}", samples);
     }
 
-    void OpenGlRenderer::PrepareFrame(const FrameData& frame_data) {
+    void OpenGlRenderer::PrepareFrame(const FrameData &frame_data) {
         BindCamera(frame_data.camera);
-        BindLights(frame_data.lights, frame_data.ambient_light);
     }
 
-    void OpenGlRenderer::DrawFrame(std::vector<DrawAsset>& draw_assets) {
+    void OpenGlRenderer::DrawFrame(std::vector<DrawAsset> &draw_assets, const FrameData &frame_data) {
         m_draw_calls = 0;
         SortDrawAssets(draw_assets);
         for (auto draw_asset: draw_assets) {
             BindRenderPass(draw_asset.render_state);
             BindMaterial(draw_asset.material);
+
+            if (draw_asset.render_state == asset_handling::RenderState::Opaque) {
+                BindLights(frame_data.lights, draw_asset.light_indices, frame_data.ambient_light);
+            }
             m_bind_cache->BindColor(m_context.shader_fields, draw_asset.color);
             BindMesh(draw_asset.mesh);
             DrawElement(draw_asset.model);
@@ -113,7 +116,7 @@ namespace yarep::renderer::render_framework::open_gl {
         m_material_library->ClearMaterials();
     }
 
-    void OpenGlRenderer::BindCamera(const CameraAsset& camera) const {
+    void OpenGlRenderer::BindCamera(const CameraAsset &camera) const {
         glBindBuffer(GL_UNIFORM_BUFFER, m_camera_ubo);
         glBufferSubData(GL_UNIFORM_BUFFER, 0, static_cast<GLsizeiptr>(sizeof(CameraAsset)), &camera);
         glBindBuffer(GL_UNIFORM_BUFFER, 0);
@@ -121,41 +124,45 @@ namespace yarep::renderer::render_framework::open_gl {
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     }
 
-    void OpenGlRenderer::BindLights(const std::vector<LightAsset>& lights, const AmbientLightAsset& ambient) const {
+    void OpenGlRenderer::BindLights(const std::vector<LightAsset> &lights, const std::vector<uint32_t> &light_indices,
+                                    const AmbientLightAsset &ambient) const {
         auto lighting_data = GpuLightingData{};
         lighting_data.ambient_color_intensity = math::Vec4(ambient.color.x,
                                                            ambient.color.y,
                                                            ambient.color.z,
                                                            ambient.intensity
-                );
-        auto max_lights = std::min(static_cast<int>(lights.size()), max_point_lights);
-        lighting_data.light_meta.x = max_lights;
-        for (auto i = 0; i < max_lights; i++) {
-            const auto& light_asset = lights[i];
-            const auto light_position = math::Vec4(light_asset.position.x,
-                                                   light_asset.position.y,
-                                                   light_asset.position.z,
+        );
+        uint32_t count = 0;
+        for (const auto index: light_indices) {
+            if (count >= max_point_lights) {
+                break;
+            }
+
+            const auto &light = lights.at(index);
+            const auto light_position = math::Vec4(light.position.x,
+                                                   light.position.y,
+                                                   light.position.z,
                                                    1.0f
-                    );
-            const auto light_color_intensity = math::Vec4(light_asset.color.x,
-                                                          light_asset.color.y,
-                                                          light_asset.color.z,
-                                                          light_asset.intensity
-                    );
+            );
+            const auto light_color_intensity = math::Vec4(light.color.x,
+                                                          light.color.y,
+                                                          light.color.z,
+                                                          light.intensity
+            );
 
-            const auto light_attenuation = math::Vec4(light_asset.constant_attenuation,
-                                                      light_asset.linear_attenuation,
-                                                      light_asset.quadratic_attenuation,
+            const auto light_attenuation = math::Vec4(light.constant_attenuation,
+                                                      light.linear_attenuation,
+                                                      light.quadratic_attenuation,
                                                       0.0f
-                    );
+            );
 
-            auto point_light_asset = PointLightAsset{
+            lighting_data.point_light[count++] = PointLightAsset{
                 .position = light_position,
                 .color_intensity = light_color_intensity,
                 .attenuation = light_attenuation,
             };
-            lighting_data.point_light[i] = point_light_asset;
         }
+        lighting_data.light_meta.x = static_cast<int>(count);
 
         constexpr auto buffer_size = static_cast<GLsizeiptr>(sizeof(GpuLightingData));
         glBindBuffer(GL_UNIFORM_BUFFER, m_lighting_ubo);
@@ -163,17 +170,17 @@ namespace yarep::renderer::render_framework::open_gl {
         glBindBuffer(GL_UNIFORM_BUFFER, 0);
     }
 
-    void OpenGlRenderer::SortDrawAssets(std::vector<DrawAsset>& mesh_draw_assets) {
+    void OpenGlRenderer::SortDrawAssets(std::vector<DrawAsset> &mesh_draw_assets) {
         std::ranges::sort(mesh_draw_assets,
-                          [](const DrawAsset& a, const DrawAsset& b) {
+                          [](const DrawAsset &a, const DrawAsset &b) {
                               const auto key_a = MakeDrawAssetSortKey(a);
                               const auto key_b = MakeDrawAssetSortKey(b);
                               return key_a < key_b;
                           }
-                );
+        );
     }
 
-    void OpenGlRenderer::BindRenderPass(const asset_handling::RenderState& render_state) {
+    void OpenGlRenderer::BindRenderPass(const asset_handling::RenderState &render_state) {
         if (m_context.render_pass != render_state) {
             glBindVertexArray(0);
             glUseProgram(0);
@@ -193,7 +200,7 @@ namespace yarep::renderer::render_framework::open_gl {
                                                                      0.f,
                                                                      -1.0f,
                                                                      1.0f
-                            );
+                    );
                     break;
                 default:
                     throw std::runtime_error("Unknown render state");
@@ -202,16 +209,16 @@ namespace yarep::renderer::render_framework::open_gl {
         }
     }
 
-    void OpenGlRenderer::BindMaterial(const assets::MaterialHandle& material_handle) {
+    void OpenGlRenderer::BindMaterial(const assets::MaterialHandle &material_handle) {
         if (m_context.material == material_handle || !material_handle) {
             return;
         }
         m_context.material = material_handle;
-        const auto& material = m_material_library->Get(material_handle);
+        const auto &material = m_material_library->Get(material_handle);
         BindShaders(material.shader);
         GLuint texture = 0;
         if (material.albedo_texture.texture) {
-            const auto& texture_ref = m_texture_manager->GetTexture(material.albedo_texture.texture);
+            const auto &texture_ref = m_texture_manager->GetTexture(material.albedo_texture.texture);
             texture = texture_ref.texture_id;
         }
         m_bind_cache->BindAlbedoTexture(m_context.shader_fields, texture);
@@ -219,17 +226,17 @@ namespace yarep::renderer::render_framework::open_gl {
         m_bind_cache->BindShininess(m_context.shader_fields, 32.0f);
     }
 
-    void OpenGlRenderer::BindMesh(const assets::MeshHandle& mesh_handle) {
+    void OpenGlRenderer::BindMesh(const assets::MeshHandle &mesh_handle) {
         if (m_context.mesh == mesh_handle) {
             return;
         }
 
-        const auto& mesh = m_mesh_manager->GetMesh(mesh_handle);
+        const auto &mesh = m_mesh_manager->GetMesh(mesh_handle);
         m_context.mesh = mesh_handle;
         m_context.mesh_indices_count = m_bind_cache->BindMesh(mesh);
     }
 
-    void OpenGlRenderer::BindShaders(const assets::ShaderHandle& shader) {
+    void OpenGlRenderer::BindShaders(const assets::ShaderHandle &shader) {
         const auto shader_program = m_shader_manager->GetShaderProgram(shader);
         if (!shader_program.has_value()) {
             throw std::runtime_error("Shader program not found");
@@ -238,7 +245,7 @@ namespace yarep::renderer::render_framework::open_gl {
         m_bind_cache->BindShader();
     }
 
-    void OpenGlRenderer::DrawElement(const math::Mat4& model_matrix) {
+    void OpenGlRenderer::DrawElement(const math::Mat4 &model_matrix) {
         if (m_context.mesh_indices_count == 0) {
             return;
         }

@@ -150,7 +150,7 @@ namespace gameplay::maze_generator {
         const auto point_light_component = yarep::components::PointLight()
                 .SetColor(1.0f, 1.0f, 1.0f)
                 .SetIntensity(1.0f)
-                .SetConstant(1.0f)
+                .SetConstant(0.5f)
                 .SetLinear(0.09f)
                 .SetQuadratic(0.032f)
                 .SetEnabled(true);
